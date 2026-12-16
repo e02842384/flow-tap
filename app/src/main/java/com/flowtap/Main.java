@@ -129,9 +129,9 @@ public class Main extends Activity {
     void permissions() {
         choose(t("الأذونات", "Permissions"), Arrays.asList(
             t("إمكانية الوصول: ", "Accessibility: ") + (Bot.me != null ? t("مفعّلة ✓", "On ✓") : t("مقفولة", "Off")),
-            t("لو ظهر «إعداد مقيّد»: معلومات التطبيق", "If “Restricted setting” appears: App info")), i -> {
+            t("شرح التفعيل لو ظهر «إعداد مقيّد»", "Help: “Restricted setting”")), i -> {
             if (i == 0) { if (ready()) startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-            else { msg(t("من ⋮ اختار: السماح بالإعدادات المقيّدة", "Tap ⋮ then Allow restricted settings")); startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+            else guide();
         });
     }
     void newPoint(Consumer<String> done) {
@@ -148,7 +148,8 @@ public class Main extends Activity {
     void step(String type, String v, String p, String n) {
         JSONObject o = new JSONObject(); put(o, "t", type); put(o, "v", v); put(o, "p", p); put(o, "n", n); saveSteps(steps().put(o));
     }
-    String label(JSONObject o) {
+    String label(JSONObject o) { int r = o.optInt("r", 1); return name(o) + (r > 1 ? "  ×" + r : ""); }
+    String name(JSONObject o) {
         String v = o.optString("v"), p = o.optString("p");
         switch (o.optString("t")) {
             case "app":
@@ -186,7 +187,8 @@ public class Main extends Activity {
         });
     }
     void edit(int i) {
-        choose(t("الخطوة", "Step"), Arrays.asList(t("↑  لفوق", "↑  Move up"), t("↓  لتحت", "↓  Move down"), t("✕  امسح", "✕  Delete")), k -> {
+        choose(t("الخطوة", "Step"), Arrays.asList(t("↑  لفوق", "↑  Move up"), t("↓  لتحت", "↓  Move down"), t("✕  امسح", "✕  Delete"), t("🔁  كرر الخطوة", "🔁  Repeat step")), k -> {
+            if (k == 3) { askCount(t("تكرار الخطوة", "Repeat step"), false, r -> { JSONArray s = steps(); put(s.optJSONObject(i), "r", r); saveSteps(s); }); return; }
             List<Object> l = new ArrayList<>(); JSONArray a = steps();
             for (int j = 0; j < a.length(); j++) l.add(a.opt(j));
             if (k == 2) l.remove(i);
@@ -194,20 +196,38 @@ public class Main extends Activity {
             saveSteps(new JSONArray(l));
         });
     }
-    void run(String name) { flow = name; if (ready()) { JSONArray a = steps(); moveTaskToBack(true); Bot.me.run(a); } }
+    void run(String name) { flow = name; if (ready()) { JSONArray a = steps(); moveTaskToBack(true); Bot.me.run(a, reps(name)); } }
+    int reps(String n) { return load(this, "reps").optInt(n, 1); }
+    void setReps(String n, int r) { JSONObject o = load(this, "reps"); put(o, n, r); save("reps", o); }
+    String times(int r) { return r == 0 ? t("لحد ما توقفه", "Until stopped") : r + t(" مرة", "×"); }
+    void askCount(String title, boolean forever, IntConsumer ok) {
+        int[] v = {1, 5, 10, 50, 100};
+        List<String> l = new ArrayList<>(); for (int x : v) l.add(times(x));
+        l.add(t("✎  عدد تاني", "✎  Custom")); if (forever) l.add("∞  " + times(0));
+        choose(title, l, i -> {
+            if (i < 5) ok.accept(v[i]);
+            else if (i == 6) ok.accept(0);
+            else ask(title, "", s -> { if (s.matches("[1-9]\\d{0,4}")) ok.accept(Integer.parseInt(s)); else msg(t("اكتب رقم من 1 لـ 99999", "Enter 1 to 99999")); });
+        });
+    }
+    void guide() {
+        TextView v = text(t("①  اضغط «افتح معلومات التطبيق» تحت\n\n②  اضغط ⋮ فوق\n\n③  اختار «السماح بالإعدادات المقيّدة» وأكّد بالبصمة أو الرمز\n\n④  ارجع هنا، واضغط «إمكانية الوصول» وفعّل FlowTap\n\nلو مش لاقي ⋮: جرّب تفعّل الخدمة مرة الأول، وبعدين ارجع للخطوة ①.", "① Tap “Open App info” below\n\n② Tap ⋮ at the top\n\n③ Choose “Allow restricted settings” and confirm\n\n④ Come back, tap Accessibility and turn FlowTap on\n\nNo ⋮ menu? Try enabling the service once first, then repeat step ①."), 16, WHITE);
+        ScrollView sv = new ScrollView(this); sv.addView(v);
+        sheet(t("طريقة التفعيل", "How to enable"), sv, t("افتح معلومات التطبيق", "Open App info"), () -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+    }
     void rename() {
         ask(t("احفظ باسم", "Save as"), flow, n -> {
             JSONObject f = load(this, "flows");
             if (!n.equals(flow) && f.has(n)) { msg(t("الاسم ده موجود", "Name already used")); return; }
-            JSONArray a = steps(); f.remove(flow); put(f, n, a); save("flows", f); flow = null; show(); msg(t("اتحفظ ✓", "Saved ✓"));
+            JSONArray a = steps(); setReps(n, reps(flow)); f.remove(flow); put(f, n, a); save("flows", f); flow = null; show(); msg(t("اتحفظ ✓", "Saved ✓"));
         });
     }
     void flowMenu(String n) {
         choose(n, Arrays.asList(t("✎  تعديل", "✎  Edit"), t("❐  نسخة منه", "❐  Duplicate"), t("✕  امسح", "✕  Delete")), k -> {
             JSONObject f = load(this, "flows");
             if (k == 0) flow = n;
-            else if (k == 1) { String c = n + " (2)"; while (f.has(c)) c += " (2)"; put(f, c, f.optJSONArray(n)); save("flows", f); }
-            else { sheet(t("تمسح ", "Delete ") + n + "?", null, t("امسح", "Delete"), () -> { f.remove(n); save("flows", f); show(); }); return; }
+            else if (k == 1) { String c = n + " (2)"; while (f.has(c)) c += " (2)"; put(f, c, f.optJSONArray(n)); save("flows", f); setReps(c, reps(n)); }
+            else { sheet(t("تمسح ", "Delete ") + n + "?", null, t("امسح", "Delete"), () -> { f.remove(n); save("flows", f); setReps(n, 1); show(); }); return; }
             show();
         });
     }
@@ -240,6 +260,7 @@ public class Main extends Activity {
             JSONArray a = steps();
             for (int i = 0; i < a.length(); i++) { int j = i; card(box, (i + 1) + ".  " + label(a.optJSONObject(i)), "", () -> edit(j)); }
             button(box, t("＋ أضف خطوة", "＋ Add step"), false, this::addStep);
+            button(page, t("🔁 تكرار الورك فلو: ", "🔁 Repeat workflow: ") + times(reps(flow)), false, () -> askCount(t("كام مرة؟", "How many times?"), true, r -> { setReps(flow, r); show(); }));
             button(page, t("▶ شغّل", "▶ Run"), true, () -> run(flow));
             button(page, t("حفظ", "Save"), false, this::rename);
         }
@@ -250,7 +271,7 @@ public class Main extends Activity {
         JSONObject f = load(this, "flows");
         for (String n : keys(f)) {
             if (!match(n, query)) continue;
-            LinearLayout c = card(box, n, f.optJSONArray(n).length() + t(" خطوة · ضغطة طويلة للخيارات", " steps · hold for options"), () -> { flow = n; show(); });
+            LinearLayout c = card(box, n, f.optJSONArray(n).length() + t(" خطوة · ", " steps · ") + times(reps(n)), () -> { flow = n; show(); });
             c.setOnLongClickListener(v -> { flowMenu(n); return true; });
             button(c, t("▶ تشغيل", "▶ Run"), false, () -> { run(n); flow = null; });
         }

@@ -16,7 +16,7 @@ jobs:
           gradle assembleRelease bundleRelease --no-daemon > build.log 2>&1 || { grep -E 'error|wrong|What' -A3 build.log | head -20 | while read -r l; do echo "::error::$l"; done; exit 1; }
           cp app/build/outputs/apk/release/app-release.apk FlowTap.apk
           cp app/build/outputs/bundle/release/app-release.aab FlowTap.aab
-          gh release create "v3.0.$GITHUB_RUN_NUMBER" FlowTap.apk FlowTap.aab --title "FlowTap 3.0.$GITHUB_RUN_NUMBER" --notes "APK"
+          gh release create "v4.0.$GITHUB_RUN_NUMBER" FlowTap.apk FlowTap.aab --title "FlowTap 4.0.$GITHUB_RUN_NUMBER" --notes "APK"
         env:
           KS_B64: ${{ secrets.KS_B64 }}
           KS_PASS: ${{ secrets.KS_PASS }}

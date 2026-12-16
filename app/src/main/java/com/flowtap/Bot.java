@@ -69,14 +69,29 @@ public class Bot extends AccessibilityService {
     }
 
     void stop() { h.removeCallbacksAndMessages(null); clear(); }
-    void run(JSONArray steps) {
-        stop();
-        bar = btn(Main.T(this, "■ إيقاف", "■ Stop"), this::stop);
-        wm().addView(bar, lp(-2, Gravity.TOP | Gravity.RIGHT));
-        next(steps, 0);
+    boolean paused;
+    Button counter;
+    void run(JSONArray steps, int reps) {
+        stop(); paused = false;
+        if (steps.length() == 0) return;
+        LinearLayout l = new LinearLayout(this);
+        counter = btn("⏸", () -> { paused = !paused; counter.setText(paused ? "▶" : "⏸"); });
+        l.addView(counter); l.addView(btn("■", this::stop));
+        bar = l;
+        WindowManager.LayoutParams p = lp(-2, Gravity.TOP | Gravity.RIGHT);
+        p.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        wm().addView(bar, p);
+        next(steps, 0, 1, 1, reps);
     }
-    void next(JSONArray steps, int i) {
-        if (i >= steps.length()) { stop(); toast(Main.T(this, "خلص الورك فلو ✅", "Workflow done ✅")); return; }
+    void next(JSONArray steps, int i, int k, int round, int reps) {
+        if (paused) { h.postDelayed(() -> next(steps, i, k, round, reps), 300); return; }
+        if (i >= steps.length()) {
+            if (reps == 0 || round < reps) h.postDelayed(() -> next(steps, 0, 1, round + 1, reps), 500);
+            else { stop(); toast(Main.T(this, "خلص الورك فلو ✅", "Workflow done ✅")); }
+            return;
+        }
+        counter.setText("⏸ " + round + "/" + (reps == 0 ? "∞" : reps));
+        int times = steps.optJSONObject(i).optInt("r", 1);
         long wait = 1500;
         try {
             JSONObject s = steps.getJSONObject(i);
@@ -109,7 +124,7 @@ public class Bot extends AccessibilityService {
                 case "home": performGlobalAction(GLOBAL_ACTION_HOME); break;
             }
         } catch (Exception e) { stop(); toast(Main.T(this, "خطوة ", "Step ") + (i + 1) + ": " + e.getMessage()); return; }
-        h.postDelayed(() -> next(steps, i + 1), wait);
+        h.postDelayed(() -> next(steps, k < times ? i : i + 1, k < times ? k + 1 : 1, round, reps), wait);
     }
     static float clamp(float v, int max) { return Math.max(max * .05f, Math.min(max * .95f, v)); }
     void swipe(float x1, float y1, float x2, float y2, long ms) {
