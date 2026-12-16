@@ -12,8 +12,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.7'}
       - run: |
+          echo "$KS_B64" | base64 -d > app/ks.p12
           gradle assembleDebug --no-daemon > build.log 2>&1 || { grep -E 'error|wrong|What' -A3 build.log | head -20 | while read -r l; do echo "::error::$l"; done; exit 1; }
           cp app/build/outputs/apk/debug/app-debug.apk FlowTap.apk
-          gh release create "v1.0.$GITHUB_RUN_NUMBER" FlowTap.apk --title "FlowTap 1.0.$GITHUB_RUN_NUMBER" --notes "APK"
+          gh release create "v2.0.$GITHUB_RUN_NUMBER" FlowTap.apk --title "FlowTap 2.0.$GITHUB_RUN_NUMBER" --notes "APK"
         env:
+          KS_B64: ${{ secrets.KS_B64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
           GH_TOKEN: ${{ github.token }}

@@ -28,7 +28,7 @@ public class Bot extends AccessibilityService {
         p.gravity = gravity;
         return p;
     }
-    Button btn(String t, Runnable r) { Button b = new Button(this); b.setText(t); b.setOnClickListener(v -> r.run()); return b; }
+    Button btn(String t, Runnable r) { Button b = new Button(this); b.setText(t); b.setOnClickListener(v -> r.run()); b.setTextColor(Color.WHITE); b.setBackgroundColor(Color.BLACK); return b; }
     void clear() {
         if (target != null) wm().removeView(target);
         if (bar != null) wm().removeView(bar);
@@ -40,9 +40,9 @@ public class Bot extends AccessibilityService {
         clear();
         int s = (int) (64 * getResources().getDisplayMetrics().density);
         GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL); g.setColor(0x55FF3B30); g.setStroke(6, Color.RED);
+        g.setShape(GradientDrawable.OVAL); g.setColor(0x66000000); g.setStroke(6, Color.WHITE);
         TextView c = new TextView(this);
-        c.setText("+"); c.setTextSize(30); c.setGravity(Gravity.CENTER); c.setBackground(g);
+        c.setText("+"); c.setTextColor(Color.WHITE); c.setTextSize(30); c.setGravity(Gravity.CENTER); c.setBackground(g);
         WindowManager.LayoutParams p = lp(s, Gravity.TOP | Gravity.LEFT);
         p.x = getResources().getDisplayMetrics().widthPixels / 2 - s / 2;
         p.y = getResources().getDisplayMetrics().heightPixels / 2 - s / 2;

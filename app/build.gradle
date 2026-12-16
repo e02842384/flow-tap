@@ -1,3 +1,4 @@
 plugins{id 'com.android.application'}
 android{namespace 'com.flowtap';compileSdk 34
- defaultConfig{applicationId 'com.flowtap';minSdk 24;targetSdk 34;versionCode 1;versionName '1.0'}}
+ defaultConfig{applicationId 'com.flowtap';minSdk 24;targetSdk 34;versionCode 2;versionName '2.0'}
+ signingConfigs{debug{if(System.getenv('KS_PASS')){storeFile file('ks.p12');storeType 'pkcs12';storePassword System.getenv('KS_PASS');keyAlias 'k';keyPassword System.getenv('KS_PASS')}}}}
