@@ -4,6 +4,7 @@ import android.content.*;
 import android.content.pm.*;
 import android.graphics.Typeface;
 import android.graphics.drawable.*;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.*;
@@ -14,11 +15,15 @@ import java.util.function.*;
 import org.json.*;
 
 public class Main extends Activity {
-    static final int BLACK = 0xFF000000, CARD = 0xFF141414, LINE = 0xFF333333, WHITE = -1, GREY = 0xFF9A9A9A;
+    static final int BLACK = 0xFF000000, SHEET = 0xFF111111, CARD = 0xFF181818, LINE = 0xFF303030, WHITE = -1, GREY = 0xFF9A9A9A;
+    static final String[] DIRS = {"تحت", "فوق", "يمين", "شمال"}, DIRS_EN = {"down", "up", "right", "left"};
     static Consumer<String> onPoint;
     String flow, query = "";
     LinearLayout box;
     static SharedPreferences sp(Context c) { return c.getSharedPreferences("d", 0); }
+    static boolean arabic(Context c) { return sp(c).getString("lang", Locale.getDefault().getLanguage()).equals("ar"); }
+    static String T(Context c, String ar, String en) { return arabic(c) ? ar : en; }
+    String t(String ar, String en) { return T(this, ar, en); }
     static JSONObject load(Context c, String k) { try { return new JSONObject(sp(c).getString(k, "{}")); } catch (Exception e) { return new JSONObject(); } }
     static JSONObject points(Context c) { return load(c, "points"); }
     void save(String k, JSONObject o) { sp(this).edit().putString(k, o.toString()).apply(); }
@@ -26,6 +31,7 @@ public class Main extends Activity {
     static List<String> keys(JSONObject o) { List<String> l = new ArrayList<>(); for (Iterator<String> i = o.keys(); i.hasNext(); ) l.add(i.next()); Collections.sort(l); return l; }
     JSONArray steps() { JSONArray a = load(this, "flows").optJSONArray(flow); return a == null ? new JSONArray() : a; }
     void saveSteps(JSONArray a) { JSONObject f = load(this, "flows"); put(f, flow, a); save("flows", f); show(); }
+    void msg(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
     @Override public void onCreate(Bundle b) { super.onCreate(b); if (b != null) flow = b.getString("f"); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("f", flow); }
@@ -37,33 +43,33 @@ public class Main extends Activity {
         Consumer<String> done = onPoint;
         if (x < 0 || done == null) return;
         onPoint = null;
-        ask("اسم النقطة", "نقطة " + (points(this).length() + 1), name -> {
+        ask(t("اسم النقطة", "Point name"), t("نقطة ", "Point ") + (points(this).length() + 1), name -> {
             JSONObject p = points(this); put(p, name, new JSONArray().put(x).put(y)); save("points", p); done.accept(name);
         });
     }
 
     int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
-    GradientDrawable bg(int fill, int stroke) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(16)); g.setStroke(dp(1), stroke); return g; }
+    GradientDrawable bg(int fill, int stroke, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(r)); g.setStroke(dp(1), stroke); return g; }
+    LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(1); l.setLayoutDirection(arabic(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR); return l; }
     TextView text(String s, int size, int color) {
-        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
-        t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START); return t;
+        TextView v = new TextView(this); v.setText(s); v.setTextSize(size); v.setTextColor(color); v.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START); return v;
     }
     void place(ViewGroup parent, View v) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.setMargins(0, dp(5), 0, dp(5)); parent.addView(v, p); }
     TextView button(ViewGroup parent, String s, boolean primary, Runnable r) {
-        TextView t = text(s, 16, primary ? BLACK : WHITE); t.setTypeface(null, Typeface.BOLD);
-        t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); t.setPadding(dp(16), dp(15), dp(16), dp(15));
-        t.setBackground(bg(primary ? WHITE : BLACK, primary ? WHITE : LINE));
-        t.setOnClickListener(v -> r.run()); place(parent, t); return t;
+        TextView v = text(s, 16, primary ? BLACK : WHITE); v.setTypeface(null, Typeface.BOLD);
+        v.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); v.setPadding(dp(16), dp(15), dp(16), dp(15));
+        v.setBackground(bg(primary ? WHITE : BLACK, primary ? WHITE : LINE, 28));
+        v.setOnClickListener(x -> r.run()); place(parent, v); return v;
     }
     LinearLayout card(ViewGroup parent, String title, String sub, Runnable r) {
-        LinearLayout c = new LinearLayout(this); c.setOrientation(1); c.setPadding(dp(18), dp(14), dp(18), dp(14));
-        c.setBackground(bg(CARD, LINE)); c.addView(text(title, 17, WHITE));
+        LinearLayout c = column(); c.setPadding(dp(18), dp(15), dp(18), dp(15));
+        c.setBackground(bg(CARD, LINE, 22)); c.addView(text(title, 17, WHITE));
         if (!sub.isEmpty()) c.addView(text(sub, 13, GREY));
         c.setOnClickListener(v -> r.run()); place(parent, c); return c;
     }
     EditText field(String hint, String value) {
         EditText e = new EditText(this); e.setHint(hint); e.setText(value); e.setSingleLine(); e.setTextColor(WHITE); e.setHintTextColor(GREY);
-        e.setPadding(dp(16), dp(13), dp(16), dp(13)); e.setBackground(bg(CARD, LINE)); return e;
+        e.setPadding(dp(18), dp(14), dp(18), dp(14)); e.setBackground(bg(CARD, LINE, 18)); return e;
     }
     void watch(EditText e, Consumer<String> c) {
         e.addTextChangedListener(new TextWatcher() {
@@ -74,56 +80,89 @@ public class Main extends Activity {
     }
     static boolean match(String s, String q) { return s.toLowerCase().contains(q.toLowerCase()); }
 
+    /** نافذة بحواف دائرية */
+    Dialog sheet(String title, View content, String ok, Runnable onOk) {
+        Dialog d = new Dialog(this); d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout r = column(); r.setPadding(dp(20), dp(20), dp(20), dp(12)); r.setBackground(bg(SHEET, LINE, 28));
+        TextView h = text(title, 20, WHITE); h.setTypeface(null, Typeface.BOLD); h.setPadding(0, 0, 0, dp(10)); r.addView(h, -1, -2);
+        if (content != null) r.addView(content, new LinearLayout.LayoutParams(-1, -2, 1));
+        if (ok != null) button(r, ok, true, () -> { d.dismiss(); onOk.run(); });
+        button(r, t("إلغاء", "Cancel"), false, d::dismiss);
+        d.setContentView(r); d.show();
+        d.getWindow().setBackgroundDrawable(new ColorDrawable(0));
+        d.getWindow().setLayout(getResources().getDisplayMetrics().widthPixels - dp(32), -2);
+        return d;
+    }
     void ask(String title, String def, Consumer<String> ok) {
         EditText e = field("", def); e.setSelectAllOnFocus(true);
-        new AlertDialog.Builder(this).setTitle(title).setView(e).setPositiveButton("تمام", (d, w) -> {
-            String s = e.getText().toString().trim(); if (!s.isEmpty()) ok.accept(s);
-        }).setNegativeButton("إلغاء", null).show();
+        sheet(title, e, t("تمام", "OK"), () -> { String s = e.getText().toString().trim(); if (!s.isEmpty()) ok.accept(s); });
     }
-    /** قائمة اختيار، وفيها بحث وأيقونات لو محتاجة */
     void choose(String title, List<String> items, List<Drawable> icons, IntConsumer ok) {
-        LinearLayout root = new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(16), dp(8), dp(16), 0);
-        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        EditText search = field("ابحث…", "");
-        if (items.size() > 9) root.addView(search);
-        ScrollView sv = new ScrollView(this); LinearLayout list = new LinearLayout(this); list.setOrientation(1); sv.addView(list); root.addView(sv);
-        AlertDialog d = new AlertDialog.Builder(this).setTitle(title).setView(root).setNegativeButton("إلغاء", null).create();
+        LinearLayout root = column(), list = column();
+        EditText search = field(t("ابحث…", "Search…"), "");
+        if (items.size() > 9) place(root, search);
+        ScrollView sv = new ScrollView(this); sv.addView(list); root.addView(sv);
+        Dialog d = sheet(title, root, null, null);
         Consumer<String> fill = q -> {
             list.removeAllViews();
             for (int i = 0; i < items.size(); i++) {
                 if (!match(items.get(i), q)) continue;
                 int k = i;
-                TextView t = text(items.get(i), 16, WHITE); t.setPadding(dp(8), dp(13), dp(8), dp(13)); t.setGravity(Gravity.CENTER_VERTICAL);
-                if (icons != null) { Drawable ic = icons.get(i); ic.setBounds(0, 0, dp(36), dp(36)); t.setCompoundDrawablesRelative(ic, null, null, null); t.setCompoundDrawablePadding(dp(14)); }
-                t.setOnClickListener(v -> { d.dismiss(); ok.accept(k); });
-                list.addView(t, -1, -2);
+                TextView v = text(items.get(i), 16, WHITE); v.setPadding(dp(16), dp(13), dp(16), dp(13)); v.setGravity(Gravity.CENTER_VERTICAL); v.setBackground(bg(CARD, CARD, 18));
+                if (icons != null) { Drawable ic = icons.get(i); ic.setBounds(0, 0, dp(36), dp(36)); v.setCompoundDrawablesRelative(ic, null, null, null); v.setCompoundDrawablePadding(dp(14)); }
+                v.setOnClickListener(x -> { d.dismiss(); ok.accept(k); });
+                place(list, v);
             }
-            if (list.getChildCount() == 0) list.addView(text("مفيش نتائج", 15, GREY));
+            if (list.getChildCount() == 0) list.addView(text(t("مفيش نتائج", "No results"), 15, GREY));
         };
-        watch(search, fill); fill.accept(""); d.show();
+        watch(search, fill); fill.accept("");
     }
     void choose(String title, List<String> items, IntConsumer ok) { choose(title, items, null, ok); }
     boolean ready() {
         if (Bot.me != null) return true;
-        Toast.makeText(this, "فعّل خدمة FlowTap من إمكانية الوصول الأول", Toast.LENGTH_LONG).show();
-        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        TextView v = text(t("FlowTap بيستخدم خدمة إمكانية الوصول (AccessibilityService) علشان ينفذ الخطوات اللي انت بتحددها بس: الضغط، السكرول، الكتابة، والرجوع. بيقرأ خانة الكتابة المحددة وقت خطوة الكتابة. مفيش أي بيانات بتتجمع أو بتتبعت.\n\nبعد الموافقة هتفتح شاشة أندرويد: اختار FlowTap وفعّله.",
+            "FlowTap uses the AccessibilityService API only to perform the steps you define: tap, scroll, type and go back. It reads the focused input field during a typing step. No data is collected or shared.\n\nAfter you agree, Android opens: choose FlowTap and turn it on."), 15, GREY);
+        ScrollView sv = new ScrollView(this); sv.addView(v);
+        sheet(t("إذن إمكانية الوصول", "Accessibility permission"), sv, t("أوافق وافتح", "Agree and open"), () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         return false;
+    }
+    void permissions() {
+        choose(t("الأذونات", "Permissions"), Arrays.asList(
+            t("إمكانية الوصول: ", "Accessibility: ") + (Bot.me != null ? t("مفعّلة ✓", "On ✓") : t("مقفولة", "Off")),
+            t("لو ظهر «إعداد مقيّد»: معلومات التطبيق", "If “Restricted setting” appears: App info")), i -> {
+            if (i == 0) { if (ready()) startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+            else { msg(t("من ⋮ اختار: السماح بالإعدادات المقيّدة", "Tap ⋮ then Allow restricted settings")); startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+        });
     }
     void newPoint(Consumer<String> done) {
         if (!ready()) return;
         onPoint = done; Bot.me.pick(); moveTaskToBack(true);
-        Toast.makeText(this, "روح للشاشة المطلوبة، حرّك الدايرة واضغط حفظ", Toast.LENGTH_LONG).show();
+        msg(t("روح للشاشة المطلوبة، حرّك الدايرة واضغط حفظ", "Go to the target screen, drag the circle, then save"));
     }
     void point(boolean optional, Consumer<String> done) {
-        List<String> l = new ArrayList<>(); l.add("＋ نقطة جديدة بالدايرة");
-        if (optional) l.add("وسط الشاشة");
+        List<String> l = new ArrayList<>(); l.add(t("＋ نقطة جديدة بالدايرة", "＋ New point with circle"));
+        if (optional) l.add(t("وسط الشاشة", "Screen center"));
         l.addAll(keys(points(this)));
-        choose("المكان", l, i -> { if (i == 0) newPoint(done); else done.accept(optional && i == 1 ? "" : l.get(i)); });
+        choose(t("المكان", "Location"), l, i -> { if (i == 0) newPoint(done); else done.accept(optional && i == 1 ? "" : l.get(i)); });
     }
-    void step(String t, String v, String p, String n, String label) {
-        JSONObject o = new JSONObject();
-        put(o, "t", t); put(o, "v", v); put(o, "p", p); put(o, "n", n); put(o, "l", label);
-        saveSteps(steps().put(o));
+    void step(String type, String v, String p, String n) {
+        JSONObject o = new JSONObject(); put(o, "t", type); put(o, "v", v); put(o, "p", p); put(o, "n", n); saveSteps(steps().put(o));
+    }
+    String label(JSONObject o) {
+        String v = o.optString("v"), p = o.optString("p");
+        switch (o.optString("t")) {
+            case "app":
+                try { v = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(v, 0)).toString(); } catch (Exception e) {}
+                return t("افتح ", "Open ") + v;
+            case "url": return t("افتح ", "Open ") + v;
+            case "tap": return t("اضغط على ", "Tap ") + p;
+            case "long": return t("ضغطة طويلة على ", "Long press ") + p;
+            case "scroll": return t("سكرول " + v, "Scroll " + DIRS_EN[Math.max(0, Arrays.asList(DIRS).indexOf(v))]) + " " + o.optString("n") + "%" + (p.isEmpty() ? "" : " · " + p);
+            case "text": return t("اكتب: ", "Type: ") + v;
+            case "wait": return t("استنى " + v + " ثانية", "Wait " + v + " s");
+            case "back": return t("رجوع", "Back");
+            default: return t("الشاشة الرئيسية", "Home screen");
+        }
     }
     void pickApp() {
         PackageManager pm = getPackageManager();
@@ -131,28 +170,23 @@ public class Main extends Activity {
         apps.sort(new ResolveInfo.DisplayNameComparator(pm));
         List<String> names = new ArrayList<>(); List<Drawable> icons = new ArrayList<>();
         for (ResolveInfo a : apps) { names.add(a.loadLabel(pm).toString()); icons.add(a.loadIcon(pm)); }
-        choose("اختار تطبيق", names, icons, k -> step("app", apps.get(k).activityInfo.packageName, "", "", "افتح " + names.get(k)));
+        choose(t("اختار تطبيق", "Choose an app"), names, icons, k -> step("app", apps.get(k).activityInfo.packageName, "", ""));
     }
     void addStep() {
-        choose("أضف خطوة", Arrays.asList("▣  افتح تطبيق", "◎  افتح موقع", "●  اضغط", "◉  ضغطة طويلة", "↕  سكرول", "✎  اكتب نص", "◷  استنى", "◀  رجوع", "⌂  الشاشة الرئيسية"), i -> {
+        choose(t("أضف خطوة", "Add step"), Arrays.asList(t("▣  افتح تطبيق", "▣  Open app"), t("◎  افتح موقع", "◎  Open website"), t("●  اضغط", "●  Tap"), t("◉  ضغطة طويلة", "◉  Long press"), t("↕  سكرول", "↕  Scroll"), t("✎  اكتب نص", "✎  Type text"), t("◷  استنى", "◷  Wait"), t("◀  رجوع", "◀  Back"), t("⌂  الشاشة الرئيسية", "⌂  Home screen")), i -> {
             if (i == 0) pickApp();
-            else if (i == 1) ask("رابط الموقع", "https://", u -> step("url", u, "", "", "افتح " + u));
-            else if (i == 2) point(false, p -> step("tap", "", p, "", "اضغط على " + p));
-            else if (i == 3) point(false, p -> step("long", "", p, "", "ضغطة طويلة على " + p));
-            else if (i == 4) {
-                List<String> d = Arrays.asList("تحت", "فوق", "يمين", "شمال");
-                choose("الاتجاه", d, k -> choose("المقدار", Arrays.asList("صغير 25%", "متوسط 50%", "كبير 75%"), m -> {
-                    String n = String.valueOf(25 * (m + 1));
-                    point(true, p -> step("scroll", d.get(k), p, n, "سكرول " + d.get(k) + " " + n + "%" + (p.isEmpty() ? "" : " من " + p)));
-                }));
-            } else if (i == 5) ask("النص", "", s -> step("text", s, "", "", "اكتب: " + s));
-            else if (i == 6) ask("كام ثانية؟", "2", s -> { if (s.matches("\\d+(\\.\\d+)?")) step("wait", s, "", "", "استنى " + s + " ثانية"); });
-            else if (i == 7) step("back", "", "", "", "رجوع");
-            else step("home", "", "", "", "الشاشة الرئيسية");
+            else if (i == 1) ask(t("رابط الموقع", "Website link"), "https://", u -> step("url", u, "", ""));
+            else if (i == 2 || i == 3) point(false, p -> step(i == 2 ? "tap" : "long", "", p, ""));
+            else if (i == 4) choose(t("الاتجاه", "Direction"), Arrays.asList(arabic(this) ? DIRS : DIRS_EN), k ->
+                choose(t("المقدار", "Distance"), Arrays.asList(t("صغير 25%", "Small 25%"), t("متوسط 50%", "Medium 50%"), t("كبير 75%", "Large 75%")), m ->
+                    point(true, p -> step("scroll", DIRS[k], p, String.valueOf(25 * (m + 1))))));
+            else if (i == 5) ask(t("النص", "Text"), "", s -> step("text", s, "", ""));
+            else if (i == 6) ask(t("كام ثانية؟", "How many seconds?"), "2", s -> { if (s.matches("\\d+(\\.\\d+)?")) step("wait", s, "", ""); });
+            else step(i == 7 ? "back" : "home", "", "", "");
         });
     }
     void edit(int i) {
-        choose("الخطوة", Arrays.asList("↑  لفوق", "↓  لتحت", "✕  امسح"), k -> {
+        choose(t("الخطوة", "Step"), Arrays.asList(t("↑  لفوق", "↑  Move up"), t("↓  لتحت", "↓  Move down"), t("✕  امسح", "✕  Delete")), k -> {
             List<Object> l = new ArrayList<>(); JSONArray a = steps();
             for (int j = 0; j < a.length(); j++) l.add(a.opt(j));
             if (k == 2) l.remove(i);
@@ -160,53 +194,54 @@ public class Main extends Activity {
             saveSteps(new JSONArray(l));
         });
     }
-    void run(String name) { flow = name; if (ready()) { JSONArray a = steps(); moveTaskToBack(true); Bot.me.run(a); } show(); }
+    void run(String name) { flow = name; if (ready()) { JSONArray a = steps(); moveTaskToBack(true); Bot.me.run(a); } }
     void rename() {
-        ask("احفظ باسم", flow, n -> {
+        ask(t("احفظ باسم", "Save as"), flow, n -> {
             JSONObject f = load(this, "flows");
-            if (!n.equals(flow) && f.has(n)) { Toast.makeText(this, "الاسم ده موجود", Toast.LENGTH_SHORT).show(); return; }
-            JSONArray a = steps(); f.remove(flow); put(f, n, a); save("flows", f); flow = null; show();
-            Toast.makeText(this, "اتحفظ ✓", Toast.LENGTH_SHORT).show();
+            if (!n.equals(flow) && f.has(n)) { msg(t("الاسم ده موجود", "Name already used")); return; }
+            JSONArray a = steps(); f.remove(flow); put(f, n, a); save("flows", f); flow = null; show(); msg(t("اتحفظ ✓", "Saved ✓"));
         });
     }
     void flowMenu(String n) {
-        choose(n, Arrays.asList("✎  تعديل", "❐  نسخة منه", "✕  امسح"), k -> {
+        choose(n, Arrays.asList(t("✎  تعديل", "✎  Edit"), t("❐  نسخة منه", "❐  Duplicate"), t("✕  امسح", "✕  Delete")), k -> {
             JSONObject f = load(this, "flows");
             if (k == 0) flow = n;
-            else if (k == 1) { String c = n + " (نسخة)"; while (f.has(c)) c += " 2"; put(f, c, f.optJSONArray(n)); save("flows", f); }
-            else { new AlertDialog.Builder(this).setTitle("تمسح " + n + "؟").setPositiveButton("امسح", (d, w) -> { f.remove(n); save("flows", f); show(); }).setNegativeButton("لا", null).show(); return; }
+            else if (k == 1) { String c = n + " (2)"; while (f.has(c)) c += " (2)"; put(f, c, f.optJSONArray(n)); save("flows", f); }
+            else { sheet(t("تمسح ", "Delete ") + n + "?", null, t("امسح", "Delete"), () -> { f.remove(n); save("flows", f); show(); }); return; }
             show();
         });
     }
     void showPoints() {
-        List<String> l = keys(points(this)); l.add(0, "＋ نقطة جديدة");
-        choose("النقاط (اضغط للمسح)", l, i -> {
+        List<String> l = keys(points(this)); l.add(0, t("＋ نقطة جديدة", "＋ New point"));
+        choose(t("النقاط المحفوظة", "Saved points"), l, i -> {
             if (i == 0) newPoint(n -> {});
-            else choose("تمسح " + l.get(i) + "؟", Arrays.asList("✕  امسح"), k -> { JSONObject p = points(this); p.remove(l.get(i)); save("points", p); });
+            else sheet(t("تمسح ", "Delete ") + l.get(i) + "?", null, t("امسح", "Delete"), () -> { JSONObject p = points(this); p.remove(l.get(i)); save("points", p); });
         });
     }
     void show() {
         getWindow().setStatusBarColor(BLACK); getWindow().setNavigationBarColor(BLACK);
-        LinearLayout page = new LinearLayout(this); page.setOrientation(1); page.setBackgroundColor(BLACK);
-        page.setPadding(dp(20), dp(16), dp(20), dp(12)); page.setFitsSystemWindows(true); page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout page = column(); page.setBackgroundColor(BLACK);
+        page.setOnApplyWindowInsetsListener((v, in) -> { v.setPadding(dp(20), dp(16) + in.getSystemWindowInsetTop(), dp(20), dp(12) + in.getSystemWindowInsetBottom()); return in; });
         TextView title = text(flow == null ? "FlowTap" : flow, 30, WHITE); title.setTypeface(null, Typeface.BOLD); page.addView(title, -1, -2);
-        page.addView(text(flow == null ? "الورك فلو بتاعك" : steps().length() + " خطوة · اضغط على أي خطوة لتعديلها", 14, GREY), -1, -2);
-        ScrollView sv = new ScrollView(this); box = new LinearLayout(this); box.setOrientation(1); sv.addView(box);
+        page.addView(text(flow == null ? t("الورك فلو بتاعك", "Your workflows") : t("اضغط على أي خطوة لتعديلها", "Tap a step to edit it"), 14, GREY), -1, -2);
+        ScrollView sv = new ScrollView(this); box = column(); sv.addView(box);
         if (flow == null) {
-            if (Bot.me == null) button(page, "⚠ فعّل إمكانية الوصول", false, this::ready);
-            EditText search = field("ابحث في الورك فلو…", query); place(page, search);
+            LinearLayout top = new LinearLayout(this); top.setLayoutDirection(page.getLayoutDirection()); page.addView(top, -1, -2);
+            TextView perm = button(top, Bot.me != null ? t("الأذونات ✓", "Permissions ✓") : t("⚠ فعّل الأذونات", "⚠ Permissions"), false, this::permissions);
+            TextView lang = button(top, t("English", "العربية"), false, () -> { sp(this).edit().putString("lang", t("en", "ar")).apply(); show(); });
+            for (TextView v : new TextView[]{perm, lang}) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.setMargins(dp(4), dp(8), dp(4), dp(8)); v.setLayoutParams(p); }
+            EditText search = field(t("ابحث في الورك فلو…", "Search workflows…"), query); place(page, search);
             watch(search, q -> { query = q; fill(); });
-            page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-            fill();
-            button(page, "📍 النقاط المحفوظة", false, this::showPoints);
-            button(page, "＋ ورك فلو جديد", true, () -> ask("اسم الورك فلو", "", n -> { flow = n; query = ""; saveSteps(steps()); }));
+            page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1)); fill();
+            button(page, t("النقاط المحفوظة", "Saved points"), false, this::showPoints);
+            button(page, t("＋ ورك فلو جديد", "＋ New workflow"), true, () -> ask(t("اسم الورك فلو", "Workflow name"), "", n -> { flow = n; query = ""; saveSteps(steps()); }));
         } else {
             page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
             JSONArray a = steps();
-            for (int i = 0; i < a.length(); i++) { int j = i; card(box, (i + 1) + ".  " + a.optJSONObject(i).optString("l"), "", () -> edit(j)); }
-            button(box, "＋ أضف خطوة", false, this::addStep);
-            button(page, "▶ شغّل", true, () -> run(flow));
-            button(page, "حفظ", false, this::rename);
+            for (int i = 0; i < a.length(); i++) { int j = i; card(box, (i + 1) + ".  " + label(a.optJSONObject(i)), "", () -> edit(j)); }
+            button(box, t("＋ أضف خطوة", "＋ Add step"), false, this::addStep);
+            button(page, t("▶ شغّل", "▶ Run"), true, () -> run(flow));
+            button(page, t("حفظ", "Save"), false, this::rename);
         }
         setContentView(page);
     }
@@ -215,10 +250,10 @@ public class Main extends Activity {
         JSONObject f = load(this, "flows");
         for (String n : keys(f)) {
             if (!match(n, query)) continue;
-            LinearLayout c = card(box, n, f.optJSONArray(n).length() + " خطوة · اضغط للتعديل، ضغطة طويلة للخيارات", () -> { flow = n; show(); });
+            LinearLayout c = card(box, n, f.optJSONArray(n).length() + t(" خطوة · ضغطة طويلة للخيارات", " steps · hold for options"), () -> { flow = n; show(); });
             c.setOnLongClickListener(v -> { flowMenu(n); return true; });
-            button(c, "▶ تشغيل", false, () -> { run(n); flow = null; show(); });
+            button(c, t("▶ تشغيل", "▶ Run"), false, () -> { run(n); flow = null; });
         }
-        if (box.getChildCount() == 0) box.addView(text(query.isEmpty() ? "لسه مفيش ورك فلو. ابدأ بواحد جديد." : "مفيش نتائج", 15, GREY));
+        if (box.getChildCount() == 0) box.addView(text(query.isEmpty() ? t("لسه مفيش ورك فلو. ابدأ بواحد جديد.", "No workflows yet. Create one.") : t("مفيش نتائج", "No results"), 15, GREY));
     }
 }

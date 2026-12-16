@@ -55,11 +55,11 @@ public class Bot extends AccessibilityService {
             }
         });
         LinearLayout l = new LinearLayout(this);
-        l.addView(btn("✔ حفظ المكان", () -> {
+        l.addView(btn(Main.T(this, "✔ حفظ المكان", "✔ Save spot"), () -> {
             int[] at = new int[2]; target.getLocationOnScreen(at);
             clear(); back(at[0] + s / 2, at[1] + s / 2);
         }));
-        l.addView(btn("✖ إلغاء", () -> { clear(); back(-1, -1); }));
+        l.addView(btn(Main.T(this, "✖ إلغاء", "✖ Cancel"), () -> { clear(); back(-1, -1); }));
         target = c; bar = l;
         wm().addView(target, p);
         wm().addView(bar, lp(-2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
@@ -71,19 +71,19 @@ public class Bot extends AccessibilityService {
     void stop() { h.removeCallbacksAndMessages(null); clear(); }
     void run(JSONArray steps) {
         stop();
-        bar = btn("■ إيقاف", this::stop);
+        bar = btn(Main.T(this, "■ إيقاف", "■ Stop"), this::stop);
         wm().addView(bar, lp(-2, Gravity.TOP | Gravity.RIGHT));
         next(steps, 0);
     }
     void next(JSONArray steps, int i) {
-        if (i >= steps.length()) { stop(); toast("خلص الورك فلو ✅"); return; }
+        if (i >= steps.length()) { stop(); toast(Main.T(this, "خلص الورك فلو ✅", "Workflow done ✅")); return; }
         long wait = 1500;
         try {
             JSONObject s = steps.getJSONObject(i);
             String t = s.getString("t"), v = s.optString("v");
             int W, H; Point d = new Point(); wm().getDefaultDisplay().getRealSize(d); W = d.x; H = d.y;
             JSONArray at = Main.points(this).optJSONArray(s.optString("p"));
-            if (!s.optString("p").isEmpty() && at == null) throw new Exception("النقطة مش موجودة: " + s.optString("p"));
+            if (!s.optString("p").isEmpty() && at == null) throw new Exception(Main.T(this, "النقطة مش موجودة: ", "Point not found: ") + s.optString("p"));
             float x = at == null ? W / 2f : at.getInt(0), y = at == null ? H / 2f : at.getInt(1);
             switch (t) {
                 case "app": startActivity(getPackageManager().getLaunchIntentForPackage(v).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); wait = 2500; break;
@@ -100,7 +100,7 @@ public class Bot extends AccessibilityService {
                 case "text": {
                     AccessibilityNodeInfo root = getRootInActiveWindow();
                     AccessibilityNodeInfo f = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-                    if (f == null) throw new Exception("اضغط على خانة الكتابة قبل خطوة الكتابة");
+                    if (f == null) throw new Exception(Main.T(this, "اضغط على خانة الكتابة قبل خطوة الكتابة", "Tap a text field before typing"));
                     Bundle b = new Bundle(); b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, v);
                     f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b); break;
                 }
@@ -108,7 +108,7 @@ public class Bot extends AccessibilityService {
                 case "back": performGlobalAction(GLOBAL_ACTION_BACK); break;
                 case "home": performGlobalAction(GLOBAL_ACTION_HOME); break;
             }
-        } catch (Exception e) { stop(); toast("خطوة " + (i + 1) + ": " + e.getMessage()); return; }
+        } catch (Exception e) { stop(); toast(Main.T(this, "خطوة ", "Step ") + (i + 1) + ": " + e.getMessage()); return; }
         h.postDelayed(() -> next(steps, i + 1), wait);
     }
     static float clamp(float v, int max) { return Math.max(max * .05f, Math.min(max * .95f, v)); }
