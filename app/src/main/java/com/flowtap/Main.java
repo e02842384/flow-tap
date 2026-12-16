@@ -148,10 +148,12 @@ public class Main extends Activity {
     void step(String type, String v, String p, String n) {
         JSONObject o = new JSONObject(); put(o, "t", type); put(o, "v", v); put(o, "p", p); put(o, "n", n); saveSteps(steps().put(o));
     }
-    String label(JSONObject o) { int r = o.optInt("r", 1); return name(o) + (r > 1 ? "  ×" + r : ""); }
+    String label(JSONObject o) { int r = o.optInt("r", 1); return name(o) + (r > 1 && !o.optString("t").equals("loop") ? "  ×" + r : ""); }
     String name(JSONObject o) {
         String v = o.optString("v"), p = o.optString("p");
         switch (o.optString("t")) {
+            case "loop": return t("🔁 كرر اللي تحت ", "🔁 Repeat below ") + times(o.optInt("r", 1));
+            case "end": return t("⤴ نهاية التكرار", "⤴ End of repeat");
             case "app":
                 try { v = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(v, 0)).toString(); } catch (Exception e) {}
                 return t("افتح ", "Open ") + v;
@@ -186,8 +188,75 @@ public class Main extends Activity {
             else step(i == 7 ? "back" : "home", "", "", "");
         });
     }
+    static String type(JSONArray a, int i) { return a.optJSONObject(i).optString("t"); }
+    static JSONObject marker(String type, int r) { JSONObject o = new JSONObject(); put(o, "t", type); put(o, "r", r); return o; }
+    /** يفك مجموعات التكرار لقائمة خطوات عادية */
+    static JSONArray expand(JSONArray a, int from, int to) {
+        JSONArray out = new JSONArray();
+        for (int i = from; i < to && out.length() < 100000; i++) {
+            if (type(a, i).equals("end")) continue;
+            if (!type(a, i).equals("loop")) { out.put(a.optJSONObject(i)); continue; }
+            int j = i + 1;
+            for (int depth = 1; j < to; j++) {
+                if (type(a, j).equals("loop")) depth++;
+                if (type(a, j).equals("end") && --depth == 0) break;
+            }
+            if (j == to) continue;
+            JSONArray body = expand(a, i + 1, j);
+            for (int n = 0; n < a.optJSONObject(i).optInt("r", 1); n++)
+                for (int k = 0; k < body.length() && out.length() < 100000; k++) out.put(body.optJSONObject(k));
+            i = j;
+        }
+        return out;
+    }
+    void group() {
+        JSONArray a = steps();
+        if (a.length() == 0) { msg(t("ضيف خطوات الأول", "Add steps first")); return; }
+        List<String> l = new ArrayList<>(); for (int i = 0; i < a.length(); i++) l.add((i + 1) + ".  " + label(a.optJSONObject(i)));
+        choose(t("التكرار يبدأ من خطوة", "Repeat from step"), l, f -> choose(t("وينتهي عند خطوة", "Up to step"), l.subList(f, l.size()), x -> {
+            int e = f + x, depth = 0;
+            for (int i = f; i <= e && depth >= 0; i++) depth += type(a, i).equals("loop") ? 1 : type(a, i).equals("end") ? -1 : 0;
+            if (depth != 0) { msg(t("الاختيار بيقطع مجموعة تكرار تانية", "Selection cuts another group")); return; }
+            askCount(t("كرر المجموعة كام مرة؟", "Repeat group how many times?"), false, r -> {
+                JSONArray out = new JSONArray();
+                for (int i = 0; i < a.length(); i++) {
+                    if (i == f) out.put(marker("loop", r));
+                    out.put(a.optJSONObject(i));
+                    if (i == e) out.put(marker("end", 1));
+                }
+                saveSteps(out);
+            });
+        }));
+    }
+    void editGroup(int i) {
+        JSONArray a = steps(); boolean start = type(a, i).equals("loop");
+        List<String> l = new ArrayList<>(Arrays.asList(t("✕  فك التكرار", "✕  Remove group"), t("↑  لفوق", "↑  Move up"), t("↓  لتحت", "↓  Move down")));
+        if (start) l.add(t("✎  غيّر العدد", "✎  Change count"));
+        choose(t("مجموعة التكرار", "Repeat group"), l, k -> {
+            if (k == 3) { askCount(t("العدد", "Count"), false, r -> { put(a.optJSONObject(i), "r", r); saveSteps(a); }); return; }
+            List<JSONObject> x = new ArrayList<>(); for (int j = 0; j < a.length(); j++) x.add(a.optJSONObject(j));
+            if (k == 0) {
+                int d = start ? 1 : -1, j = i + d;
+                for (int depth = 1; j >= 0 && j < x.size(); j += d) {
+                    if (type(a, j).equals(start ? "loop" : "end")) depth++;
+                    if (type(a, j).equals(start ? "end" : "loop") && --depth == 0) break;
+                }
+                if (j >= 0 && j < x.size()) x.remove(Math.max(i, j));
+                x.remove(j >= 0 && j < i ? j : i);
+            } else { int to = i + (k == 1 ? -1 : 1); if (to >= 0 && to < x.size()) Collections.swap(x, i, to); }
+            saveSteps(new JSONArray(x));
+        });
+    }
+    void speed() {
+        int[] ms = {500, 1500, 3000};
+        choose(t("السرعة (الوقت بين الخطوات)", "Speed (delay between steps)"), Arrays.asList(t("سريع · نص ثانية", "Fast · 0.5s"), t("عادي · 1.5 ثانية", "Normal · 1.5s"), t("هادي · 3 ثواني", "Slow · 3s")),
+            i -> { sp(this).edit().putInt("gap", ms[i]).apply(); msg(t("اتغيرت السرعة ✓", "Speed saved ✓")); });
+    }
     void edit(int i) {
-        choose(t("الخطوة", "Step"), Arrays.asList(t("↑  لفوق", "↑  Move up"), t("↓  لتحت", "↓  Move down"), t("✕  امسح", "✕  Delete"), t("🔁  كرر الخطوة", "🔁  Repeat step")), k -> {
+        String type = type(steps(), i);
+        if (type.equals("loop") || type.equals("end")) { editGroup(i); return; }
+        choose(t("الخطوة", "Step"), Arrays.asList(t("↑  لفوق", "↑  Move up"), t("↓  لتحت", "↓  Move down"), t("✕  امسح", "✕  Delete"), t("🔁  كرر الخطوة", "🔁  Repeat step"), t("❐  انسخ الخطوة", "❐  Duplicate step")), k -> {
+            if (k == 4) { JSONArray s = steps(), out = new JSONArray(); for (int j = 0; j < s.length(); j++) { out.put(s.opt(j)); if (j == i) out.put(s.opt(j)); } saveSteps(out); return; }
             if (k == 3) { askCount(t("تكرار الخطوة", "Repeat step"), false, r -> { JSONArray s = steps(); put(s.optJSONObject(i), "r", r); saveSteps(s); }); return; }
             List<Object> l = new ArrayList<>(); JSONArray a = steps();
             for (int j = 0; j < a.length(); j++) l.add(a.opt(j));
@@ -196,7 +265,7 @@ public class Main extends Activity {
             saveSteps(new JSONArray(l));
         });
     }
-    void run(String name) { flow = name; if (ready()) { JSONArray a = steps(); moveTaskToBack(true); Bot.me.run(a, reps(name)); } }
+    void run(String name) { flow = name; if (ready()) { JSONArray a = steps(); moveTaskToBack(true); Bot.me.run(expand(a, 0, a.length()), reps(name)); } }
     int reps(String n) { return load(this, "reps").optInt(n, 1); }
     void setReps(String n, int r) { JSONObject o = load(this, "reps"); put(o, n, r); save("reps", o); }
     String times(int r) { return r == 0 ? t("لحد ما توقفه", "Until stopped") : r + t(" مرة", "×"); }
@@ -258,9 +327,17 @@ public class Main extends Activity {
         } else {
             page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
             JSONArray a = steps();
-            for (int i = 0; i < a.length(); i++) { int j = i; card(box, (i + 1) + ".  " + label(a.optJSONObject(i)), "", () -> edit(j)); }
+            for (int i = 0, depth = 0; i < a.length(); i++) {
+                int j = i; if (type(a, i).equals("end")) depth = Math.max(0, depth - 1);
+                LinearLayout c = card(box, (i + 1) + ".  " + label(a.optJSONObject(i)), "", () -> edit(j));
+                ((LinearLayout.LayoutParams) c.getLayoutParams()).setMarginStart(dp(24 * depth));
+                if (type(a, i).equals("loop")) { c.setBackground(bg(BLACK, WHITE, 22)); depth++; }
+                if (type(a, i).equals("end")) c.setBackground(bg(BLACK, WHITE, 22));
+            }
             button(box, t("＋ أضف خطوة", "＋ Add step"), false, this::addStep);
-            button(page, t("🔁 تكرار الورك فلو: ", "🔁 Repeat workflow: ") + times(reps(flow)), false, () -> askCount(t("كام مرة؟", "How many times?"), true, r -> { setReps(flow, r); show(); }));
+            button(box, t("🔁 كرر مجموعة خطوات", "🔁 Repeat a group of steps"), false, this::group);
+            button(box, t("⚡ السرعة", "⚡ Speed"), false, this::speed);
+            button(box, t("🔁 تكرار الورك فلو: ", "🔁 Repeat workflow: ") + times(reps(flow)), false, () -> askCount(t("كام مرة؟", "How many times?"), true, r -> { setReps(flow, r); show(); }));
             button(page, t("▶ شغّل", "▶ Run"), true, () -> run(flow));
             button(page, t("حفظ", "Save"), false, this::rename);
         }

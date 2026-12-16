@@ -92,7 +92,7 @@ public class Bot extends AccessibilityService {
         }
         counter.setText("⏸ " + round + "/" + (reps == 0 ? "∞" : reps));
         int times = steps.optJSONObject(i).optInt("r", 1);
-        long wait = 1500;
+        long wait = Main.sp(this).getInt("gap", 1500);
         try {
             JSONObject s = steps.getJSONObject(i);
             String t = s.getString("t"), v = s.optString("v");
